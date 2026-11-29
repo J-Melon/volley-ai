@@ -13,4 +13,7 @@ The software development cycle: how the work gets done. Planning, backlog, dispa
 review and battle, PR/commit/git, testing, Linear/tickets/cycles, worktrees, swarm mechanics.
 Descend here for anything about doing the work. The review branch ([[feedback_battle_review_process]])
 and the testing branch ([[feedback_test_behaviour]]) are the built, ordered examples; the rest
-fills in as-we-go.
+fills in as-we-go. For direct-session work (not dispatched agents), Josh owns commits and pushes
+himself: [[feedback_josh_owns_commits]]. When a commit needs writing (Josh asks directly, or a
+dispatched agent commits its own work), the message must fit Volley's commit-msg hook shape:
+[[feedback_commit_message_format]].

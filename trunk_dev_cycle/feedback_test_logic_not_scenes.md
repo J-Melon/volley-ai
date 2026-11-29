@@ -1,0 +1,54 @@
+---
+name: feedback_test_logic_not_scenes
+description: "Tests target logic in isolation, not scenes, node wiring, or signal plumbing. Scene/node setup in a test fixture can silently diverge from the real scene tree and mask the exact bug the test claims to catch."
+metadata:
+  parent: feedback_test_behaviour
+  node_type: memory
+  type: feedback
+originSessionId: current
+---
+
+I test logic, not scenes. A test constructs the objects under test directly (`Script.new()`,
+plain data, a manager instance) and drives them with real inputs; it does not build out a
+scene subtree, wire nodes together, or lean on Godot's node lifecycle to prove behaviour.
+
+**Why:** on the Ball Kit branch, a `grab_from_kit` test used a hand-built fixture where
+`BallReconciler` had already spawned a live `Ball` for the kit item before `add_to_kit` ran
+(an artifact of `_manager.take()` triggering STORED-item reconciliation before the placement
+moved to IN_KIT). The test's own setup masked the real bug: in the actual scene tree, a Kit
+item has no live body at all, and `grab_from_kit` crashed reaching for one. The test was green
+against wiring that didn't match production, so it caught nothing. Building the scene subtree
+made the fixture a second implementation to keep in sync with the first, and the two drifted.
+
+**How to apply:**
+- Prefer calling the method or manager directly over instancing a scene and routing through
+  node signals to reach it. If the behaviour under test is "does `BallManager.add_to_kit`
+  transition placement correctly," construct the manager and call it; do not build a `KitSlot`,
+  put it in a tree, and click it.
+- Signal-wiring itself (does pressing X connect to Y) is wiring, not logic; per the `test` skill's
+  existing "cut on sight: wiring / plumbing," it does not earn a test on its own.
+- When a test must touch the scene tree (the behaviour only exists once nodes interact, e.g. a
+  drag gesture crossing two screen-space Controls), treat that as a deliberate, rare exception,
+  not a template, and audit the fixture for exactly this kind of drift: does the fixture reach
+  the same state production reaches, or a shortcut state that happens to look similar.
+- If building the fixture requires more setup than the logic under test, that is the tell to
+  stop and find the narrower unit to call directly instead.
+
+Origin: Josh 2026-08-12, mid Ball Kit review: "lets add a testing rule, we only test logic, no
+scenes, no nodes, no wiring, too complex for very little benefit."
+
+**2026-08-13 enforcement pass:** the rule above was written but not yet carried out repo-wide.
+Deleted all 39 node-wiring `tests/unit/**` files (any test instantiating a `Node`, using
+`add_child_autofree`, or reaching for a `tests/stubs/*` fixture), leaving only pure-logic tests
+(math, `RefCounted` save-dict round-trips, static parsing). Removed the now-orphaned stub files
+and the whole `addons/coverage/` tool plus its CI gate (a 50% line-coverage target that pure-logic
+tests alone can no longer reach, and that no longer means anything once "coverage" isn't the goal).
+Rewrote `tests/TESTING.md` to state the policy as project doc, not just memory: unit = pure logic
+only; integration = core loops driven through *simulated real user input* (mouse events via
+`Input.parse_input_event`/viewport), not direct calls like `_drag.attempt_release(...)` or
+`_manager.take(...)`, because a direct call proves the handler works but not that input wiring
+reaches it. That integration-side requirement is tracked as Linear SH-577
+("Simulate real input for drag tests") and is the specific ticket this session's work maps to;
+the existing `tests/integration/**` suite still uses direct calls today and has not yet been
+converted, SH-577 is that conversion. See [[feedback_only_write_tests_when_asked]] for the
+adjacent rule from the same session (don't write tests unprompted).
